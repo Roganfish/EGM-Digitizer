@@ -10,7 +10,9 @@ The application is intended for research. Review the reconstructed signals again
 
 See how to calibrate a PNG recording with its reference image, inspect and export both leads, and switch between EGM pages in a PDF report.
 
-## Run with Docker Compose
+## Run the app
+
+### With Docker Compose
 
 Install Docker with the Compose plugin. From the directory containing `compose.yaml`, run
 
@@ -23,6 +25,21 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in Chrome or Edge. The first
 If port 8000 is in use, set `EGM_PORT` to another port, for example `EGM_PORT=8080 docker compose up --build` on macOS or Linux. Use the corresponding port in the browser.
 
 To stop the application, press Ctrl+C and run `docker compose down`.
+
+### Without Docker
+
+Use Python 3.13, Node.js 24, and npm. On macOS or Linux, run the following commands from the project root.
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+python app.py
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Rebuild the frontend after editing the interface.
 
 ## Try the examples
 
@@ -41,27 +58,6 @@ Run the two examples separately. Select **Clear all** between runs.
 4. Check the amplitude unit. When the app cannot establish a complete calibration, the waveform can remain in grid divisions. A separate reference must match the lead count and provide a complete calibration.
 5. Set the sweep speed to match the report and select the output sampling rate. The defaults are 25 mm/s and 500 Hz.
 6. Download a single lead, all leads from the selected recording segment, or the entire batch. Available formats are CSV, MATLAB (.mat), and WFDB (.hea and .dat).
-
-## Local storage
-
-The browser keeps pending uploads in IndexedDB so it can restore them after a refresh. Use **Clear all** to remove these selections. To remove completed jobs, delete them from **History** or stop the server. Downloaded files remain in the location you choose.
-
-The server keeps jobs in memory. The Compose configuration uses a read-only application directory and a temporary in-memory filesystem for uploads. It does not mount a host folder. Keep the service bound to localhost. Browser session IDs separate jobs but do not authenticate users.
-
-## Run without Docker
-
-Use Python 3.13, Node.js 24, and npm. On macOS or Linux, run the following commands from the project root.
-
-```sh
-python3.13 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
-python app.py
-```
-
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Rebuild the frontend after editing the interface.
 
 ## Code layout
 
