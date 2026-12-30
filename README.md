@@ -6,7 +6,7 @@ The application is intended for research. Review the reconstructed signals again
 
 ## Demo
 
-[Watch the demo (37 seconds)](https://github.com/user-attachments/assets/83ab6728-1067-4082-8a51-43ee33dc8cfe) · [Try the same examples](#try-the-examples)
+[Watch the demo](https://github.com/user-attachments/assets/83ab6728-1067-4082-8a51-43ee33dc8cfe) · [Try the same examples](#try-the-examples)
 
 See how to calibrate a PNG recording with its reference image, inspect and export both leads, and switch between EGM pages in a PDF report.
 
