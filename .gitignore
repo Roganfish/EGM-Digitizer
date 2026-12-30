@@ -1,8 +1,9 @@
-# Track the application and the three named examples.
+# Track the application, demo video, and three named examples.
 *
 !/.gitignore
 !/.dockerignore
 !/README.md
+!/demo.mp4
 !/Dockerfile
 !/compose.yaml
 !/app.py
