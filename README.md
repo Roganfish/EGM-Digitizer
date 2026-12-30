@@ -6,9 +6,9 @@ The application is intended for research. Review the reconstructed signals again
 
 ## Demo
 
-![EGM Digitizer reconstructs two leads from a PNG and its reference, exports the calibrated signals, and displays the EGM pages of a multipage PDF.](demo.gif)
+[Watch the demo (37 seconds)](https://github.com/user-attachments/assets/83ab6728-1067-4082-8a51-43ee33dc8cfe) · [Try the same examples](#try-the-examples)
 
-[Open the demo at full size](demo.gif) · [Try the same examples](#try-the-examples)
+See how to calibrate a PNG recording with its reference image, inspect and export both leads, and switch between EGM pages in a PDF report.
 
 ## Run with Docker Compose
 

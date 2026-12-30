@@ -1,9 +1,8 @@
-# Track the application, the README demo, and the three named examples.
+# Track the application and the three named examples.
 *
 !/.gitignore
 !/.dockerignore
 !/README.md
-!/demo.gif
 !/Dockerfile
 !/compose.yaml
 !/app.py
