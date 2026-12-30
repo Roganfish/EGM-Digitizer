@@ -70,5 +70,3 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Rebuild the frontend after 
 | `frontend/` | React and TypeScript interface for uploads, signal review, and downloads |
 | `backend/` | FastAPI routes, session history, in-memory jobs, and export requests |
 | `algorithm/` | Page rendering, grid estimation, lead separation, trace extraction, OCR, calibration, and signal export |
-
-The main processing path starts in `backend/service.py`. It passes each upload to `analyze_document` in `algorithm/automatic.py`. The API health endpoint is `GET /api/v1/health`.
