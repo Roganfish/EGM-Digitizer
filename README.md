@@ -33,8 +33,6 @@ Run the two examples separately. Select **Clear all** between runs.
 | PDF | [multipage_report.pdf](dataset/multipage_report.pdf) | Leave empty | The app skips the interval plot on page 1 and reconstructs two leads on each of pages 2 and 3. |
 | PNG | [egm.png](dataset/egm.png) | [egm_reference.png](dataset/egm_reference.png) | The app uses the reference to label and calibrate both leads in mV. |
 
-The PDF contains three pages of charts from one report. The page headings and episode number are illustrative. The two PNG files form a separate example.
-
 ## Reconstruct and export signals
 
 1. Add PNG images or PDF reports under **EGM recordings**. The app supports two or four waveform leads.
