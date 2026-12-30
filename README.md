@@ -6,7 +6,13 @@ The application is intended for research. Review the reconstructed signals again
 
 ## Demo
 
-[Download the demo (MP4)](https://raw.githubusercontent.com/Roganfish/EGM-Digitizer/main/demo.mp4) · [Try the same examples](#try-the-examples)
+<div align="center">
+
+https://github.com/user-attachments/assets/2e73c598-8b35-4572-bffe-2a821c83ddea
+
+[Download MP4](https://raw.githubusercontent.com/Roganfish/EGM-Digitizer/main/demo.mp4) · [Try the same examples](#try-the-examples)
+
+</div>
 
 See how to calibrate a PNG recording with its reference image, inspect and export both leads, and switch between EGM pages in a PDF report.
 
