@@ -40,9 +40,7 @@ Run the two examples separately. Select **Clear all** between runs.
 3. Select **Process recordings**. In **Workspace**, inspect the detected pages, lead traces, and source overlays. The app joins compatible panels on the same page and keeps discontinuous segments as separate parts.
 4. Check the amplitude unit. When the app cannot establish a complete calibration, the waveform can remain in grid divisions. A separate reference must match the lead count and provide a complete calibration.
 5. Set the sweep speed to match the report and select the output sampling rate. The defaults are 25 mm/s and 500 Hz.
-6. Download a single lead, a recording, or the full batch. Available formats are CSV, MATLAB (.mat), and WFDB (.hea and .dat).
-
-Each file can be up to 25 MiB. A batch accepts up to 64 files totaling 250 MiB, including the optional reference. PDFs can contain up to 100 pages.
+6. Download a single lead, all leads from the selected recording segment, or the entire batch. Available formats are CSV, MATLAB (.mat), and WFDB (.hea and .dat).
 
 ## Local storage
 
