@@ -1,0 +1,49 @@
+# Production stack: nginx (web app and /api proxy) in front of the API. Run with ./cli.sh prod up.
+# Only the web container is reachable from outside: on 127.0.0.1:${APP_PORT:-8473}, or through the
+# host's nginx-proxy when SITE_HOST is set (docker-compose.proxy.yml). See docs/deployment.md.
+# Service names are prefixed because generic names like "backend" collide on a shared proxy network.
+name: egm_prod
+
+x-logging: &default-logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  egm-api:
+    build:
+      context: ../../backend
+      dockerfile: ../docker/prod/backend.Dockerfile
+    image: egm-digitizer-api:${APP_VERSION:-dev}
+    restart: unless-stopped
+    logging: *default-logging
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${API_MEM_LIMIT:-4g}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  egm-web:
+    build:
+      context: ../..
+      dockerfile: docker/prod/frontend.Dockerfile
+    image: egm-digitizer-web:${APP_VERSION:-dev}
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${APP_PORT:-8473}:80"
+    depends_on:
+      egm-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

@@ -1,0 +1,53 @@
+# Dev stack: FastAPI (uvicorn --reload) and the Vite dev server. Run with ./cli.sh dev up.
+#   frontend -> 127.0.0.1:${FRONTEND_PORT:-5473} (on a shared server, use an SSH or VS Code port forward)
+#   backend  -> not published; reached through the Vite proxy at /api
+name: egm_dev
+
+x-logging: &default-logging
+  driver: json-file
+  options: { max-size: "8m", max-file: "2" }
+
+services:
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: ../docker/dev/backend.Dockerfile
+    logging: *default-logging
+    # host user, so files written into the bind mount are not root-owned
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      # poll for changes: shared hosts often run out of inotify watches
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ../../backend:/app
+      - ../../examples:/examples:ro
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: ../docker/dev/frontend.Dockerfile
+      args:
+        HOST_UID: ${HOST_UID:-1000}
+        HOST_GID: ${HOST_GID:-1000}
+    logging: *default-logging
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp
+      VITE_API_PROXY: http://backend:8000
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5473}:5173"
+    volumes:
+      - ../../frontend:/app
+      # packages come from the image; ./cli.sh dev up renews this volume after a rebuild
+      - /app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy

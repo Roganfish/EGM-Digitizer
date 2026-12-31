@@ -1,0 +1,17 @@
+# Overlay for a host that runs nginx-proxy with acme-companion. ./cli.sh adds it when SITE_HOST is set:
+# the web container drops its host port and joins the proxy network.
+services:
+  egm-web:
+    ports: !reset []
+    environment:
+      VIRTUAL_HOST: ${SITE_HOST}
+      VIRTUAL_PORT: "80"
+      LETSENCRYPT_HOST: ${SITE_HOST}
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:-smart_network}
+    external: true

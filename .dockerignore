@@ -1,8 +1,6 @@
-# Allow only files needed to build the application.
+# Build context of the production web image: allow only what it needs.
 **
-!requirements.txt
-!backend/*.py
-!algorithm/*.py
+!docker/prod/nginx.conf
 !frontend/package.json
 !frontend/package-lock.json
 !frontend/tsconfig*.json

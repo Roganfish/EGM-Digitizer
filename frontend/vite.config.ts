@@ -7,7 +7,8 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     proxy: {
-      "/api": "http://127.0.0.1:8000",
+      // The dev container sets this to the backend service; on the host the default applies.
+      "/api": process.env.VITE_API_PROXY ?? "http://127.0.0.1:8000",
     },
   },
 });
