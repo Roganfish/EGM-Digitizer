@@ -5,9 +5,11 @@ from __future__ import annotations
 from io import BytesIO
 from math import isfinite
 from pathlib import Path
+import re
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from app.algorithm.automatic import AutomaticPage
+from app.algorithm.config import SECONDS_PER_SMALL_GRID
 from app.algorithm.exporters import export_result_bytes
 from app.algorithm.models import DigitizationResult
 
@@ -19,6 +21,8 @@ MIN_SAMPLING_RATE_HZ = 1
 MAX_SAMPLING_RATE_HZ = 20_000
 MIN_SWEEP_SPEED_MM_S = 1.0
 MAX_SWEEP_SPEED_MM_S = 1_000.0
+# Samples over all leads of one download; about 1 GB of memory and well above ordinary reports.
+MAX_EXPORT_SAMPLES = 10_000_000
 
 
 def seconds_per_grid(sweep_speed_mm_s: float) -> float:
@@ -34,10 +38,24 @@ def seconds_per_grid(sweep_speed_mm_s: float) -> float:
 def export_stem(source_name: str, page: AutomaticPage, page_count: int) -> str:
     """Create a stable page-aware export stem for the Web API."""
 
-    stem = Path(source_name).stem
+    # Downloads travel in an HTTP header and WFDB names are ASCII; matches exportStem in the web app.
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(source_name).stem).strip("._") or "egm_recording"
     if page_count > 1:
         stem = f"{stem}_page{page.page_number:03d}"
     return f"{stem}_part{page.part_number:02d}" if page.part_number is not None else stem
+
+
+def check_export_size(results, sampling_rate: int, seconds_per_grid: float) -> None:
+    """Refuse a download whose resampled signals would not fit in memory."""
+
+    scale = seconds_per_grid / SECONDS_PER_SMALL_GRID
+    total = sum(
+        int(float(lead.time_s[-1]) * scale * sampling_rate) + 1 for result in results for lead in result.leads
+    )
+    if total > MAX_EXPORT_SAMPLES:
+        raise ValueError(
+            "This download is too large. Lower the sampling rate, raise the sweep speed, or download fewer pages."
+        )
 
 
 def serialized_files(

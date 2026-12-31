@@ -49,3 +49,39 @@ def test_export_settings_are_checked(client, run_job):
     assert client.get(f"{batch}?formats=xls").status_code == 400
     assert client.get(f"{batch}?fs=0").status_code == 422
     assert client.get(f"/api/v1/jobs/{job['id']}/documents/0/pages/9/signals").status_code == 404
+
+
+def test_busy_server_answers_429_and_keeps_running_jobs():
+    from unittest.mock import Mock
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.services.registry import JobRegistry
+
+    registry = JobRegistry(max_active_jobs=1)
+    registry._executor = Mock()  # the first job stays queued
+    with TestClient(create_app(registry), headers={"X-Session-ID": "busy-session-01"}) as client:
+        files = [("recordings", ("a.png", b"\x89PNG\r\n\x1a\n"))]
+        assert client.post("/api/v1/jobs", files=files).status_code == 202
+        response = client.post("/api/v1/jobs", files=files)
+    assert response.status_code == 429
+    assert response.json()["detail"]["code"] == "server_busy"
+    assert response.headers["retry-after"] == "60"
+
+
+def test_unused_jobs_are_purged_while_the_server_runs(monkeypatch):
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from app import main
+    from app.services.registry import JobRegistry
+
+    monkeypatch.setattr(main, "PURGE_INTERVAL_SECONDS", 0.01)
+    registry = JobRegistry()
+    calls = []
+    monkeypatch.setattr(registry, "purge_expired", lambda: calls.append(1))
+    with TestClient(main.create_app(registry)):
+        time.sleep(0.2)
+    assert calls

@@ -44,6 +44,8 @@ class JobRecord:
     references: tuple[UploadPayload, ...]
     documents: tuple[ProcessedDocument, ...] = ()
     errors: tuple[str, ...] = ()
+    size_bytes: int = 0  # uploaded bytes held for this job
+    last_used: float = 0.0  # registry clock; expiry counts from here
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +59,10 @@ class DownloadPayload:
 
 class JobNotFoundError(KeyError):
     """Indicate that a job is absent or belongs to another browser session."""
+
+
+class ServerBusyError(RuntimeError):
+    """Indicate that the server-wide limits leave no room for another job."""
 
 
 class JobNotReadyError(RuntimeError):

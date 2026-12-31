@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -10,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1 import router as v1_router
-from app.core.config import API_PREFIX, CORS_ORIGINS, STATIC_DIR
+from app.core.config import API_PREFIX, CORS_ORIGINS, PURGE_INTERVAL_SECONDS, STATIC_DIR
 from app.schemas import ErrorResponse
 from app.services.registry import JobRegistry
 
@@ -23,9 +24,16 @@ def create_app(registry: JobRegistry | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        """Release background worker threads during an orderly server shutdown."""
+        """Expire unused jobs while serving, and release worker threads on shutdown."""
 
+        async def purge() -> None:
+            while True:
+                await asyncio.sleep(PURGE_INTERVAL_SECONDS)
+                job_registry.purge_expired()
+
+        purging = asyncio.create_task(purge())
         yield
+        purging.cancel()
         job_registry.close()
 
     # Step 2. Configure the API and allow the local development interface to call it.

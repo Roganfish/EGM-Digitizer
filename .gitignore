@@ -23,12 +23,18 @@ docker/*/.env
 /uploads/
 /temp/
 
+# Basic-auth password hashes
+docker/prod/auth/*
+!docker/prod/auth/.gitkeep
+
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
 # Node
 node_modules/

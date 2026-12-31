@@ -7,6 +7,7 @@ interface StoredUpload {
 
 interface PendingUploadRecord {
   sessionId: string;
+  savedAt?: number;
   recordings: StoredUpload[];
   references: StoredUpload[];
 }
@@ -19,6 +20,8 @@ export interface PendingUploads {
 const DATABASE_NAME = "egm-digitizer-browser-state";
 const DATABASE_VERSION = 1;
 const STORE_NAME = "pending-uploads";
+/** Selections left behind by closed tabs are removed after this long: they may hold patient data. */
+const ABANDONED_AFTER_MS = 60 * 60 * 1000;
 
 /** Open the small browser database used only to survive a page refresh. */
 function openDatabase(): Promise<IDBDatabase> {
@@ -69,10 +72,24 @@ function restoreFile(stored: StoredUpload): File {
   });
 }
 
+/** Delete the stored selections of other tabs that have not changed for a while. */
+async function removeAbandonedUploads(database: IDBDatabase, sessionId: string): Promise<void> {
+  const transaction = database.transaction(STORE_NAME, "readwrite");
+  const store = transaction.objectStore(STORE_NAME);
+  const records = await requestResult(store.getAll() as IDBRequest<PendingUploadRecord[]>);
+  for (const record of records) {
+    if (record.sessionId !== sessionId && Date.now() - (record.savedAt ?? 0) > ABANDONED_AFTER_MS) {
+      store.delete(record.sessionId);
+    }
+  }
+  await transactionComplete(transaction);
+}
+
 /** Restore pending EGM and reference selections for this browser-tab session. */
 export async function loadPendingUploads(sessionId: string): Promise<PendingUploads> {
   const database = await openDatabase();
   try {
+    await removeAbandonedUploads(database, sessionId);
     const transaction = database.transaction(STORE_NAME, "readonly");
     const stored = await requestResult(
       transaction.objectStore(STORE_NAME).get(sessionId) as IDBRequest<PendingUploadRecord | undefined>,
@@ -101,6 +118,7 @@ export async function savePendingUploads(
     } else {
       const record: PendingUploadRecord = {
         sessionId,
+        savedAt: Date.now(),
         recordings: recordings.map(storeFile),
         references: references.map(storeFile),
       };
