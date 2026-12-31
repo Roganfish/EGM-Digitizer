@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { createJob, deleteJob, downloadBatch, getJob, getSessionId, listJobs } from "./api/client";
+import { ApiError, createJob, deleteJob, downloadBatch, getJob, getSessionId, listJobs } from "./api/client";
 import type { JobSummary, OutputFormat, ThemeMode } from "./api/types";
 import { loadPendingUploads, savePendingUploads } from "./lib/uploadStore";
 import { HistoryView } from "./features/history/HistoryView";
@@ -29,6 +29,7 @@ const ACTIVE_JOB_KEY = "egm-active-job";
 const SIDEBAR_COLLAPSED_KEY = "egm-sidebar-collapsed";
 const ACTIVE_VIEW_KEY = "egm-active-view";
 const JOB_POLL_INTERVAL_MS = 300;
+const JOB_POLL_RETRY_MS = 3000;
 type AppView = "home" | "workspace" | "history";
 
 /** Restore only a recognized top-level view and otherwise use the workspace. */
@@ -79,6 +80,7 @@ export default function App() {
   );
   const themeMenuRef = useRef<HTMLDivElement>(null);
   const notifiedJobRef = useRef<string | null>(null);
+  const [pollFailures, setPollFailures] = useState(0);
   const samplingRate = samplingRateOption === "custom" ? customSamplingRate : Number(samplingRateOption);
   const sweepSpeed = sweepSpeedOption === "custom" ? customSweepSpeed : Number(sweepSpeedOption);
   useTheme(theme);
@@ -154,11 +156,23 @@ export default function App() {
     if (!job || TERMINAL_STATUSES.has(job.status)) return undefined;
     const timer = window.setTimeout(() => {
       getJob(job.id)
-        .then(setJob)
-        .catch((error: Error) => notify(error.message));
-    }, JOB_POLL_INTERVAL_MS);
+        .then((latest) => {
+          setPollFailures(0);
+          setJob(latest);
+        })
+        .catch((error: Error) => {
+          if (error instanceof ApiError && error.status === 404) {
+            notify(error.message);
+            setJob(null);
+            return;
+          }
+          // A network blip or a rate limit passes: keep asking, and speak up if it persists.
+          if (pollFailures === 4) notify(`Still trying to reach the server: ${error.message}`);
+          setPollFailures((count) => count + 1);
+        });
+    }, pollFailures ? JOB_POLL_RETRY_MS : JOB_POLL_INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [job, notify]);
+  }, [job, notify, pollFailures]);
 
   useEffect(() => {
     if (!job || job.errors.length === 0 || !TERMINAL_STATUSES.has(job.status)) return;
@@ -368,7 +382,7 @@ export default function App() {
         <button className="download-button" type="button" onClick={exportBatch}>
           <Download size={16} /> Download batch
         </button>
-        <p className="privacy-note">Pending files stay in this browser for refresh recovery. Submitted results remain in this app server session.</p>
+        <p className="privacy-note">Pending files stay in this browser for refresh recovery. Submitted results are held on the server for a limited time, then deleted.</p>
       </aside>
 
       <main className="main-content">

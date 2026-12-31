@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from io import BytesIO
+import logging
 from pathlib import Path
 from threading import RLock
+import time
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -15,10 +18,11 @@ from PIL import Image
 from app.algorithm.automatic import AutomaticPage, analyze_document, analyze_reference_upload, attach_reference, recording_parts
 from app.algorithm.exporters import resample_result, select_result_lead
 from app.algorithm.reference import ReferenceAnalysis, ReferenceOCR
-from app.algorithm.uploads import UploadedSource, build_uploaded_sources
+from app.algorithm.uploads import UploadedSource, build_uploaded_sources, uploaded_page_count
+from app.core.config import JOB_TTL_SECONDS, MAX_ACTIVE_JOBS, MAX_BATCH_PAGES, MAX_STORED_BYTES, MAX_STORED_JOBS
 from app.schemas import JobListResponse, JobStatus, JobSummary, SignalResponse
 
-from .exports import export_stem, package_download, seconds_per_grid as to_seconds_per_grid, serialized_files, validate_export_settings
+from .exports import check_export_size, export_stem, package_download, seconds_per_grid as to_seconds_per_grid, serialized_files, validate_export_settings
 from .overlay import render_source_overlay
 from .records import (
     DownloadPayload,
@@ -26,6 +30,7 @@ from .records import (
     JobNotReadyError,
     JobRecord,
     ProcessedDocument,
+    ServerBusyError,
     UploadPayload,
     utc_now,
 )
@@ -33,7 +38,10 @@ from .signals import signal_series
 from .summaries import job_summary
 
 
+logger = logging.getLogger(__name__)
+
 MAX_JOBS_PER_CLIENT = 20
+ACTIVE_STATUSES = frozenset({"queued", "processing"})
 
 
 def _deduplicate_uploads(uploads: tuple[UploadPayload, ...]) -> tuple[UploadPayload, ...]:
@@ -58,6 +66,18 @@ def _source(upload: UploadPayload) -> UploadedSource:
     if len(sources) != 1:
         raise ValueError("Exactly one uploaded source was expected.")
     return sources[0]
+
+
+def _page_total(uploads: tuple[UploadPayload, ...]) -> int:
+    """Count pages before any are analyzed. An unreadable file counts once and is reported later."""
+
+    total = 0
+    for upload in uploads:
+        try:
+            total += uploaded_page_count(_source(upload))
+        except Exception:
+            total += 1
+    return total
 
 
 def _release_source_image(page: AutomaticPage) -> AutomaticPage:
@@ -85,12 +105,27 @@ def _reject_reference_source_conflict(
 class JobRegistry:
     """Own background processing jobs and enforce browser-session isolation."""
 
-    def __init__(self, *, workers: int = 2) -> None:
+    def __init__(
+        self,
+        *,
+        workers: int = 2,
+        ttl_seconds: float = JOB_TTL_SECONDS,
+        max_active_jobs: int = MAX_ACTIVE_JOBS,
+        max_stored_jobs: int = MAX_STORED_JOBS,
+        max_stored_bytes: int = MAX_STORED_BYTES,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         """Initialize the bounded executor, OCR lock, and in-memory registry."""
 
+        self._ttl_seconds = ttl_seconds
+        self._max_active_jobs = max_active_jobs
+        self._max_stored_jobs = max_stored_jobs
+        self._max_stored_bytes = max_stored_bytes
+        self._clock = clock
         self._jobs: dict[str, JobRecord] = {}
         self._lock = RLock()
         self._ocr_lock = RLock()
+        self._export_lock = RLock()  # one large download at a time
         self._ocr: ReferenceOCR | None = None
         self._executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="egm-job")
 
@@ -124,10 +159,15 @@ class JobRegistry:
             updated_at=now,
             recordings=recordings,
             references=references,
+            size_bytes=sum(len(upload.data) for upload in (*recordings, *references)),
         )
         with self._lock:
+            self.purge_expired()
+            self._require_room(job.size_bytes)
+            job.last_used = self._clock()
             self._jobs[job.id] = job
             self._trim_client_jobs(client_id)
+            self._evict_over_limits()
             snapshot = job_summary(job)
         self._executor.submit(self._process, job.id)
         return snapshot
@@ -142,6 +182,7 @@ class JobRegistry:
         """Return newest-first job history belonging to one browser session."""
 
         with self._lock:
+            self.purge_expired()
             jobs = [job for job in self._jobs.values() if job.client_id == client_id]
             jobs.sort(key=lambda item: item.created_at, reverse=True)
             return JobListResponse(jobs=[job_summary(job) for job in jobs])
@@ -151,7 +192,7 @@ class JobRegistry:
 
         with self._lock:
             job = self._owned_job(client_id, job_id)
-            if job.status in {"queued", "processing"}:
+            if job.status in ACTIVE_STATUSES:
                 raise JobNotReadyError("A running job cannot be deleted.")
             del self._jobs[job_id]
 
@@ -228,6 +269,21 @@ class JobRegistry:
         with self._lock:
             job = self._owned_ready_job(client_id, job_id)
             documents = job.documents
+        check_export_size(
+            (page.result for document in documents for page in document.pages), sampling_rate, seconds_per_grid
+        )
+        with self._export_lock:
+            return self._package_batch(documents, sampling_rate, seconds_per_grid, formats)
+
+    def _package_batch(
+        self,
+        documents: tuple[ProcessedDocument, ...],
+        sampling_rate: int,
+        seconds_per_grid: float,
+        formats: frozenset[str],
+    ) -> DownloadPayload:
+        """Serialize every page of a job into one download."""
+
         page_total = sum(len(document.pages) for document in documents)
         if page_total == 1:
             document = documents[0]
@@ -283,12 +339,14 @@ class JobRegistry:
             client_id, job_id, document_index, page_index
         )
         selected = select_result_lead(page.result, lead_index)
-        result = resample_result(selected, sampling_rate, seconds_per_grid)
+        check_export_size((selected,), sampling_rate, seconds_per_grid)
         stem = f"{export_stem(source_name, page, page_count)}_lead{lead_index + 1:02d}"
-        return package_download(
-            serialized_files(result, stem, formats),
-            stem,
-        )
+        with self._export_lock:
+            result = resample_result(selected, sampling_rate, seconds_per_grid)
+            return package_download(
+                serialized_files(result, stem, formats),
+                stem,
+            )
 
     def recording_export(
         self,
@@ -311,12 +369,50 @@ class JobRegistry:
         page, source_name, page_count = self._result_page(
             client_id, job_id, document_index, page_index
         )
-        result = resample_result(page.result, sampling_rate, seconds_per_grid)
+        check_export_size((page.result,), sampling_rate, seconds_per_grid)
         stem = export_stem(source_name, page, page_count)
-        return package_download(
-            serialized_files(result, stem, formats),
-            stem,
+        with self._export_lock:
+            result = resample_result(page.result, sampling_rate, seconds_per_grid)
+            return package_download(
+                serialized_files(result, stem, formats),
+                stem,
+            )
+
+    def purge_expired(self) -> None:
+        """Delete finished jobs that nobody has used within the time to live."""
+
+        with self._lock:
+            cutoff = self._clock() - self._ttl_seconds
+            expired = [
+                job_id for job_id, job in self._jobs.items()
+                if job.status not in ACTIVE_STATUSES and job.last_used <= cutoff
+            ]
+            for job_id in expired:
+                del self._jobs[job_id]
+
+    def _require_room(self, size_bytes: int) -> None:
+        """Refuse a submission that running work leaves no room for."""
+
+        active = [job for job in self._jobs.values() if job.status in ACTIVE_STATUSES]
+        if (
+            len(active) >= self._max_active_jobs
+            or sum(job.size_bytes for job in active) + size_bytes > self._max_stored_bytes
+        ):
+            raise ServerBusyError("The server is busy. Try again in a few minutes.")
+
+    def _evict_over_limits(self) -> None:
+        """Delete the least recently used finished jobs until the server-wide caps hold."""
+
+        total = sum(job.size_bytes for job in self._jobs.values())
+        finished = sorted(
+            (job for job in self._jobs.values() if job.status not in ACTIVE_STATUSES),
+            key=lambda job: job.last_used,
         )
+        for job in finished:
+            if len(self._jobs) <= self._max_stored_jobs and total <= self._max_stored_bytes:
+                return
+            total -= job.size_bytes
+            del self._jobs[job.id]
 
     def _trim_client_jobs(self, client_id: str) -> None:
         """Keep bounded session history without deleting queued or running work."""
@@ -325,7 +421,7 @@ class JobRegistry:
         client_jobs.sort(key=lambda item: item.created_at, reverse=True)
         removable = [
             job for job in client_jobs[MAX_JOBS_PER_CLIENT:]
-            if job.status not in {"queued", "processing"}
+            if job.status not in ACTIVE_STATUSES
         ]
         for job in removable:
             self._jobs.pop(job.id, None)
@@ -333,9 +429,11 @@ class JobRegistry:
     def _owned_job(self, client_id: str, job_id: str) -> JobRecord:
         """Resolve one job only when it belongs to the requesting browser session."""
 
+        self.purge_expired()
         job = self._jobs.get(job_id)
         if job is None or job.client_id != client_id:
             raise JobNotFoundError(job_id)
+        job.last_used = self._clock()
         return job
 
     def _owned_ready_job(self, client_id: str, job_id: str) -> JobRecord:
@@ -408,6 +506,7 @@ class JobRegistry:
             if errors is not None:
                 job.errors = errors
             job.updated_at = utc_now()
+            job.last_used = self._clock()
 
     def _ocr_engine(self) -> ReferenceOCR:
         """Lazily initialize the packaged OCR engine inside the protected worker path."""
@@ -429,6 +528,12 @@ class JobRegistry:
         errors: list[str] = []
         reference_cache: dict[tuple[str, int | None], ReferenceAnalysis] = {}
         try:
+            with self._ocr_lock:  # PyMuPDF is not safe to call from both workers at once
+                page_total = _page_total(recordings)
+            if page_total > MAX_BATCH_PAGES:
+                raise ValueError(
+                    f"This batch has {page_total} pages; the limit is {MAX_BATCH_PAGES}. Split it into smaller batches."
+                )
             # Step 2. Process recordings in upload order and report progress for each one.
             for position, upload in enumerate(recordings):
                 fraction = position / len(recordings)
@@ -483,6 +588,10 @@ class JobRegistry:
                     )
                 except (OSError, ValueError, RuntimeError, IndexError) as error:
                     errors.append(f"{upload.name}: {error}")
+                except Exception as error:
+                    # Only the type is logged, because messages can quote file names.
+                    logger.error("A recording failed with an unexpected %s.", type(error).__name__)
+                    errors.append(f"{upload.name}: the file could not be processed.")
 
             # Step 7. Keep successful recordings even if others in the batch failed.
             if not documents:
@@ -510,4 +619,15 @@ class JobRegistry:
                 progress=1.0,
                 stage="Processing failed",
                 errors=(str(error),),
+            )
+        except Exception as error:
+            # A job must always finish: a stuck one would hold a server-wide slot for good.
+            # Only the type is logged, because messages can quote file names.
+            logger.error("A job failed with an unexpected %s.", type(error).__name__)
+            self._update(
+                job_id,
+                status="failed",
+                progress=1.0,
+                stage="Processing failed",
+                errors=("The files could not be processed.",),
             )

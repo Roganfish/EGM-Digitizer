@@ -36,12 +36,19 @@ async function errorMessage(response: Response): Promise<string> {
   return payload?.detail?.message ?? fallback;
 }
 
+/** A failed API request, keeping its HTTP status. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 /** Send one authenticated session request and decode its JSON body. */
 async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("X-Session-ID", getSessionId());
   const response = await fetch(url, { ...init, headers });
-  if (!response.ok) throw new Error(await errorMessage(response));
+  if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return (await response.json()) as T;
 }
 

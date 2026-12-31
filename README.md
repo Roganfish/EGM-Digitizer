@@ -84,7 +84,7 @@ Run the two examples separately. Select **Clear all** between runs.
 | --- | --- |
 | `frontend/` | React and TypeScript interface for uploads, signal review, and downloads |
 | `backend/app/api/` | FastAPI routes and request validation |
-| `backend/app/services/` | Session history, in-memory jobs, overlays, and export packaging |
+| `backend/app/services/` | Session history, in-memory jobs and their limits, overlays, and export packaging |
 | `backend/app/algorithm/` | Page rendering, grid estimation, lead separation, trace extraction, OCR, calibration, and signal export |
 | `docker/dev/`, `docker/prod/` | Compose stacks |
 | `examples/` | The example recordings above |

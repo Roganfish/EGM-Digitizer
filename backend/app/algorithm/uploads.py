@@ -17,6 +17,8 @@ from .sources import PDF_RENDER_DPI, SourceRecord, _pdf_backend, describe_source
 _UPLOAD_ROOT = Path("/uploaded")
 MAX_UPLOADED_PDF_PAGES = 100
 MAX_DECODED_PIXELS = 25_000_000
+# The grid analysis allocates by the longest side, so a thin strip can cost gigabytes.
+MAX_SIDE_PIXELS = 12_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +95,15 @@ def uploaded_page_count(source: UploadedSource) -> int:
     raise ValueError(f"Unsupported source type: {source.record.file_type or '<none>'}")
 
 
+def _check_size(width: int, height: int, what: str) -> None:
+    """Refuse an image that would be too costly to decode and analyze."""
+
+    if width * height > MAX_DECODED_PIXELS:
+        raise ValueError(f"The {what} exceeds the decoded-pixel limit.")
+    if max(width, height) > MAX_SIDE_PIXELS:
+        raise ValueError(f"The {what} is longer than {MAX_SIDE_PIXELS} pixels on one side.")
+
+
 # Step 4. Decode the requested page in grayscale for analysis or in color for display.
 def load_uploaded_image(
     source: UploadedSource,
@@ -108,10 +119,12 @@ def load_uploaded_image(
     if source.record.file_type == "png":
         if page_number != 1:
             raise ValueError("PNG inputs have only page 1.")
-        with Image.open(BytesIO(source.data)) as image:
-            if image.width * image.height > MAX_DECODED_PIXELS:
-                raise ValueError("The uploaded image exceeds the decoded-pixel limit.")
-            return image.convert(mode)
+        try:
+            with Image.open(BytesIO(source.data)) as image:
+                _check_size(image.width, image.height, "uploaded image")
+                return image.convert(mode)
+        except Image.DecompressionBombError as error:
+            raise ValueError("The uploaded image exceeds the decoded-pixel limit.") from error
     if source.record.file_type == "pdf":
         if pdf_dpi <= 0:
             raise ValueError("PDF render DPI must be positive.")
@@ -127,9 +140,7 @@ def load_uploaded_image(
                 )
             page = document.load_page(page_number - 1)
             scale = pdf_dpi / 72.0
-            estimated_pixels = ceil(page.rect.width * scale) * ceil(page.rect.height * scale)
-            if estimated_pixels > MAX_DECODED_PIXELS:
-                raise ValueError("The rendered PDF page exceeds the decoded-pixel limit.")
+            _check_size(ceil(page.rect.width * scale), ceil(page.rect.height * scale), "rendered PDF page")
             pixmap = page.get_pixmap(dpi=pdf_dpi, colorspace=fitz.csRGB, alpha=False)
             # Render in RGB first so Pillow applies the same grayscale conversion to both formats.
             return Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples).convert(mode)

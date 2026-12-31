@@ -11,7 +11,7 @@ from app.api.deps import client_id_header, get_registry, read_upload
 from app.api.errors import http_error
 from app.core.config import MAX_BATCH_BYTES, MAX_BATCH_FILES
 from app.schemas import JobListResponse, JobSummary
-from app.services.records import JobNotFoundError, JobNotReadyError
+from app.services.records import JobNotFoundError, JobNotReadyError, ServerBusyError
 from app.services.registry import JobRegistry
 
 router = APIRouter()
@@ -49,7 +49,7 @@ async def submit_job(
         )
     try:
         return job_registry.submit(client_id, recording_payloads, reference_payloads)
-    except ValueError as error:
+    except (ValueError, ServerBusyError) as error:
         raise http_error(error) from error
 
 

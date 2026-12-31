@@ -9,21 +9,37 @@
 
 Decisions:
 
-- [ ] **Who may use it.** There is no sign-in. Choose: open to anyone, campus/VPN only, or a password.
+- [x] **Who may use it.** People given a password (nginx basic auth).
 - [ ] **Patient data.** Device reports often carry names, dates of birth or record numbers. Confirm with
       IRB/OIT whether the hosted app may receive them; if not, say so on the upload screen.
 - [ ] **License.** The repository is public and has none, so others may not legally reuse the code.
       Agree on one with the code's author.
+- [ ] Create the accounts: `./cli.sh prod user add <name>`.
 
 Engineering:
 
-- [ ] Expire old jobs and cap the total held in memory. The 20-job limit is per session ID, which the
-      client chooses, so it does not bound the server.
-- [ ] Rate-limit job submission in `docker/prod/nginx.conf`.
-- [ ] Add a Content-Security-Policy header.
-- [ ] Add a short privacy and research-use notice to the interface.
+- [x] Expire unused jobs and cap what is held in memory
+- [x] Rate-limit requests and submissions
+- [x] Fix the defects found in the pre-deployment review
+- [ ] Add a Content-Security-Policy header
+- [ ] Add a short privacy and research-use notice to the interface
+
+## Open from the pre-deployment review
+
+Affects how results are read, so decide with the code's author:
+
+- [ ] Skipped pages are returned by the API (`ignored_pages`) but the interface never shows them.
+- [ ] A page without its own calibration pulse takes the scale of another page and shows as "Calibrated to
+      mV" with no note. Show where the scale came from.
+- [ ] Downsampling has no anti-alias filter: at 125 Hz a PNG example lost 29% of a beat peak (5% at 250 Hz).
+
+Other:
+
+- [ ] Downloads need Chrome or Edge (`showSaveFilePicker`); Firefox and Safari get an error.
+- [ ] A large batch still runs one document at a time under one lock, keeps its page images until the
+      document ends, and cannot be cancelled. A 30-page PDF took 150 s.
 
 ## Later
 
 - [ ] Browser tests for upload, review and download
-- [ ] Unit tests for the algorithm modules
+- [ ] Tests for the other PDF layouts (`pdf_panels.py`, `pdf_chart_geometry.py` are little covered)

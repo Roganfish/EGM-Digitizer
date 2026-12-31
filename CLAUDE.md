@@ -9,6 +9,7 @@ Plan and open items: `docs/dev_plan.md`. Structure: `docs/architecture.md`. Depl
 - Never log uploaded file contents or file names that may identify a patient.
 - A change that alters digitized output bumps `PIPELINE_VERSION` in `backend/app/algorithm/config.py`.
 - The API runs as one process: jobs are held in memory.
+- A public deployment always requires a password. Never commit `docker/prod/auth/`.
 - `backend/app/algorithm/` imports nothing from the web layers.
 
 ## Working

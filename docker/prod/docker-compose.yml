@@ -18,10 +18,16 @@ services:
     logging: *default-logging
     read_only: true
     tmpfs:
-      - /tmp:mode=1777,size=512m
+      - /tmp:mode=1777,size=1g  # uploads are spooled here
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: ${API_MEM_LIMIT:-4g}
+    environment:
+      JOB_TTL_MINUTES: ${JOB_TTL_MINUTES:-60}
+      MAX_ACTIVE_JOBS: ${MAX_ACTIVE_JOBS:-8}
+      MAX_STORED_JOBS: ${MAX_STORED_JOBS:-100}
+      MAX_STORED_MB: ${MAX_STORED_MB:-1024}
+      MAX_BATCH_PAGES: ${MAX_BATCH_PAGES:-200}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4).close()"]
       interval: 10s
@@ -37,6 +43,11 @@ services:
     restart: unless-stopped
     logging: *default-logging
     security_opt: ["no-new-privileges:true"]
+    environment:
+      AUTH_REALM: ${AUTH_REALM:-off}
+    volumes:
+      # a directory, so that password changes apply without a restart
+      - ./auth:/etc/nginx/auth:ro
     ports:
       - "127.0.0.1:${APP_PORT:-8473}:80"
     depends_on:

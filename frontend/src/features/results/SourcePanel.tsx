@@ -16,15 +16,24 @@ export function SourcePanel({ jobId, activePage, notify }: SourcePanelProps) {
   const [sourceUrl, setSourceUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     let currentUrl: string | null = null;
     setSourceUrl(null);
     getSourceOverlay(jobId, activePage.document.index, activePage.page.index)
       .then((url) => {
+        // A slow answer for a page the user has left must not replace the current one.
+        if (!active) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         currentUrl = url;
         setSourceUrl(url);
       })
-      .catch((error: Error) => notify(error.message));
+      .catch((error: Error) => {
+        if (active) notify(error.message);
+      });
     return () => {
+      active = false;
       if (currentUrl) URL.revokeObjectURL(currentUrl);
     };
   }, [activePage, jobId, notify]);
