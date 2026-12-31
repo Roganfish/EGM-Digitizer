@@ -16,12 +16,12 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { createJob, deleteJob, downloadBatch, getJob, getSessionId, listJobs } from "./lib/api";
-import type { JobSummary, OutputFormat, ThemeMode } from "./lib/types";
+import { createJob, deleteJob, downloadBatch, getJob, getSessionId, listJobs } from "./api/client";
+import type { JobSummary, OutputFormat, ThemeMode } from "./api/types";
 import { loadPendingUploads, savePendingUploads } from "./lib/uploadStore";
-import { HistoryView } from "./components/HistoryView";
-import { ResultsWorkspace } from "./components/ResultsWorkspace";
-import { UploadField } from "./components/UploadField";
+import { HistoryView } from "./features/history/HistoryView";
+import { ResultsWorkspace } from "./features/results/ResultsWorkspace";
+import { UploadField } from "./features/upload/UploadField";
 
 const TERMINAL_STATUSES = new Set(["completed", "completed_with_errors", "failed"]);
 const OUTPUT_FORMATS: OutputFormat[] = ["csv", "mat", "wfdb"];

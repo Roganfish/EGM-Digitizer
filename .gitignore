@@ -1,32 +1,43 @@
-# Track the application, demo video, and three named examples.
-*
-!/.gitignore
-!/.dockerignore
-!/README.md
-!/demo.mp4
-!/Dockerfile
-!/compose.yaml
-!/app.py
-!/requirements.txt
-!/algorithm/
-!/algorithm/*.py
-!/backend/
-!/backend/*.py
-!/frontend/
-!/frontend/index.html
-!/frontend/package.json
-!/frontend/package-lock.json
-!/frontend/tsconfig*.json
-!/frontend/vite.config.ts
-!/frontend/public/
-!/frontend/public/favicon.svg
-!/frontend/src/
-!/frontend/src/**/
-!/frontend/src/**/*.ts
-!/frontend/src/**/*.tsx
-!/frontend/src/**/*.css
+# Secrets: per-environment env files live next to their compose file
+.env
+docker/*/.env
 
-!/dataset/
-!/dataset/multipage_report.pdf
-!/dataset/egm.png
-!/dataset/egm_reference.png
+# Patient data: uploaded recordings and exported signals must never be committed.
+# Only the named, de-identified examples (and the demo video under docs/) are tracked.
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.dcm
+*.csv
+*.mat
+*.dat
+*.hea
+*.zip
+!/examples/egm.png
+!/examples/egm_reference.png
+!/examples/multipage_report.pdf
+/data/
+/uploads/
+/temp/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Logs, editors, OS
+*.log
+.DS_Store
+.idea/
+.vscode/
