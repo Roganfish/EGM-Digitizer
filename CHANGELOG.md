@@ -4,7 +4,8 @@
 
 ### Security and limits
 
-- A public deployment (`SITE_HOST` set) requires a password; `./cli.sh prod user add` manages accounts.
+- The public site is open to anyone, without sign-in.
+- One client address can have at most 3 jobs queued or running.
 - Jobs expire 60 minutes after their last use, and the number of jobs and uploaded bytes are capped.
   A submission the server has no room for gets `429 server_busy`.
 - nginx limits submissions and requests per client address.

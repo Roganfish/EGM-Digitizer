@@ -18,6 +18,14 @@ def get_registry(request: Request) -> JobRegistry:
     return request.app.state.job_registry
 
 
+def client_address(request: Request) -> str:
+    """Return the visitor's address, as nginx reports it, or the direct peer without a proxy."""
+
+    # nginx overwrites this header. Without nginx a caller could forge it, which only matters locally.
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+    return forwarded or (request.client.host if request.client else "")
+
+
 def client_id_header(x_session_id: Annotated[str, Header()]) -> str:
     """Validate the anonymous browser-session identifier used for job isolation."""
 

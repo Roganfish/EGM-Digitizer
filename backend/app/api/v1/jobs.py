@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response
 
-from app.api.deps import client_id_header, get_registry, read_upload
+from app.api.deps import client_address, client_id_header, get_registry, read_upload
 from app.api.errors import http_error
 from app.core.config import MAX_BATCH_BYTES, MAX_BATCH_FILES
 from app.schemas import JobListResponse, JobSummary
@@ -28,6 +28,7 @@ async def submit_job(
     references: Annotated[list[UploadFile] | None, File()] = None,
     client_id: str = Depends(client_id_header),
     job_registry: JobRegistry = Depends(get_registry),
+    address: str = Depends(client_address),
 ) -> JobSummary:
     """Accept one explicit EGM batch and enqueue deterministic processing."""
 
@@ -48,7 +49,7 @@ async def submit_job(
             detail={"code": "batch_too_large", "message": "The combined batch is limited to 250 MB."},
         )
     try:
-        return job_registry.submit(client_id, recording_payloads, reference_payloads)
+        return job_registry.submit(client_id, recording_payloads, reference_payloads, address)
     except (ValueError, ServerBusyError) as error:
         raise http_error(error) from error
 

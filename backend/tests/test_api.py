@@ -85,3 +85,24 @@ def test_unused_jobs_are_purged_while_the_server_runs(monkeypatch):
     with TestClient(main.create_app(registry)):
         time.sleep(0.2)
     assert calls
+
+
+def test_the_address_nginx_reports_counts_towards_the_per_address_cap():
+    from unittest.mock import Mock
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.services.registry import JobRegistry
+
+    registry = JobRegistry(max_active_per_address=1)
+    registry._executor = Mock()
+    files = [("recordings", ("a.png", b"\x89PNG\r\n\x1a\n"))]
+    with TestClient(create_app(registry), headers={"X-Session-ID": "address-session-1"}) as client:
+
+        def send(address):
+            return client.post("/api/v1/jobs", files=files, headers={"X-Forwarded-For": address})
+
+        assert send("203.0.113.5").status_code == 202
+        assert send("203.0.113.5").status_code == 429
+        assert send("203.0.113.6").status_code == 202

@@ -19,7 +19,14 @@ from app.algorithm.automatic import AutomaticPage, analyze_document, analyze_ref
 from app.algorithm.exporters import resample_result, select_result_lead
 from app.algorithm.reference import ReferenceAnalysis, ReferenceOCR
 from app.algorithm.uploads import UploadedSource, build_uploaded_sources, uploaded_page_count
-from app.core.config import JOB_TTL_SECONDS, MAX_ACTIVE_JOBS, MAX_BATCH_PAGES, MAX_STORED_BYTES, MAX_STORED_JOBS
+from app.core.config import (
+    JOB_TTL_SECONDS,
+    MAX_ACTIVE_JOBS,
+    MAX_ACTIVE_JOBS_PER_ADDRESS,
+    MAX_BATCH_PAGES,
+    MAX_STORED_BYTES,
+    MAX_STORED_JOBS,
+)
 from app.schemas import JobListResponse, JobStatus, JobSummary, SignalResponse
 
 from .exports import check_export_size, export_stem, package_download, seconds_per_grid as to_seconds_per_grid, serialized_files, validate_export_settings
@@ -111,6 +118,7 @@ class JobRegistry:
         workers: int = 2,
         ttl_seconds: float = JOB_TTL_SECONDS,
         max_active_jobs: int = MAX_ACTIVE_JOBS,
+        max_active_per_address: int = MAX_ACTIVE_JOBS_PER_ADDRESS,
         max_stored_jobs: int = MAX_STORED_JOBS,
         max_stored_bytes: int = MAX_STORED_BYTES,
         clock: Callable[[], float] = time.monotonic,
@@ -119,6 +127,7 @@ class JobRegistry:
 
         self._ttl_seconds = ttl_seconds
         self._max_active_jobs = max_active_jobs
+        self._max_active_per_address = max_active_per_address
         self._max_stored_jobs = max_stored_jobs
         self._max_stored_bytes = max_stored_bytes
         self._clock = clock
@@ -139,6 +148,7 @@ class JobRegistry:
         client_id: str,
         recordings: tuple[UploadPayload, ...],
         references: tuple[UploadPayload, ...],
+        address: str = "",
     ) -> JobSummary:
         """Validate, enqueue, and return one new filename-deduplicated job."""
 
@@ -159,11 +169,12 @@ class JobRegistry:
             updated_at=now,
             recordings=recordings,
             references=references,
+            address=address,
             size_bytes=sum(len(upload.data) for upload in (*recordings, *references)),
         )
         with self._lock:
             self.purge_expired()
-            self._require_room(job.size_bytes)
+            self._require_room(job.size_bytes, address)
             job.last_used = self._clock()
             self._jobs[job.id] = job
             self._trim_client_jobs(client_id)
@@ -390,10 +401,12 @@ class JobRegistry:
             for job_id in expired:
                 del self._jobs[job_id]
 
-    def _require_room(self, size_bytes: int) -> None:
+    def _require_room(self, size_bytes: int, address: str) -> None:
         """Refuse a submission that running work leaves no room for."""
 
         active = [job for job in self._jobs.values() if job.status in ACTIVE_STATUSES]
+        if address and sum(job.address == address for job in active) >= self._max_active_per_address:
+            raise ServerBusyError("Jobs from your network are still running. Wait for one to finish.")
         if (
             len(active) >= self._max_active_jobs
             or sum(job.size_bytes for job in active) + size_bytes > self._max_stored_bytes

@@ -9,12 +9,11 @@
 
 Decisions:
 
-- [x] **Who may use it.** People given a password (nginx basic auth).
+- [x] **Who may use it.** Anyone; the site is public, with rate limits and job expiry.
 - [ ] **Patient data.** Device reports often carry names, dates of birth or record numbers. Confirm with
       IRB/OIT whether the hosted app may receive them; if not, say so on the upload screen.
 - [ ] **License.** The repository is public and has none, so others may not legally reuse the code.
       Agree on one with the code's author.
-- [ ] Create the accounts: `./cli.sh prod user add <name>`.
 
 Engineering:
 
