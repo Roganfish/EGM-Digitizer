@@ -25,6 +25,7 @@ services:
     environment:
       JOB_TTL_MINUTES: ${JOB_TTL_MINUTES:-60}
       MAX_ACTIVE_JOBS: ${MAX_ACTIVE_JOBS:-8}
+      MAX_ACTIVE_JOBS_PER_ADDRESS: ${MAX_ACTIVE_JOBS_PER_ADDRESS:-3}
       MAX_STORED_JOBS: ${MAX_STORED_JOBS:-100}
       MAX_STORED_MB: ${MAX_STORED_MB:-1024}
       MAX_BATCH_PAGES: ${MAX_BATCH_PAGES:-200}
@@ -43,11 +44,6 @@ services:
     restart: unless-stopped
     logging: *default-logging
     security_opt: ["no-new-privileges:true"]
-    environment:
-      AUTH_REALM: ${AUTH_REALM:-off}
-    volumes:
-      # a directory, so that password changes apply without a restart
-      - ./auth:/etc/nginx/auth:ro
     ports:
       - "127.0.0.1:${APP_PORT:-8473}:80"
     depends_on:

@@ -23,9 +23,8 @@ docker/*/.env
 /uploads/
 /temp/
 
-# Basic-auth password hashes
-docker/prod/auth/*
-!docker/prod/auth/.gitkeep
+# Password hashes left from when the site used basic auth
+docker/prod/auth/
 
 # Python
 __pycache__/

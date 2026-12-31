@@ -24,6 +24,8 @@ def _positive(name: str, default: int) -> int:
 # Jobs, uploads and results are held in memory, so they expire and are capped server-wide.
 JOB_TTL_SECONDS = 60 * _positive("JOB_TTL_MINUTES", 60)  # since the job was last used
 MAX_ACTIVE_JOBS = _positive("MAX_ACTIVE_JOBS", 8)  # queued or processing
+# So that one visitor cannot take every slot; people behind one campus gateway share it.
+MAX_ACTIVE_JOBS_PER_ADDRESS = _positive("MAX_ACTIVE_JOBS_PER_ADDRESS", 3)
 MAX_STORED_JOBS = _positive("MAX_STORED_JOBS", 100)
 MAX_STORED_BYTES = 1024 * 1024 * _positive("MAX_STORED_MB", 1024)  # uploaded bytes across all jobs
 MAX_BATCH_PAGES = _positive("MAX_BATCH_PAGES", 200)  # each takes seconds to analyze

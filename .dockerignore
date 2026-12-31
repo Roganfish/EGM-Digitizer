@@ -1,6 +1,6 @@
 # Build context of the production web image: allow only what it needs.
 **
-!docker/prod/nginx.conf.template
+!docker/prod/nginx.conf
 !frontend/package.json
 !frontend/package-lock.json
 !frontend/tsconfig*.json

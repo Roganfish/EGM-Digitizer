@@ -31,8 +31,8 @@ def make(clock, **limits) -> JobRegistry:
     return registry
 
 
-def submit(registry, client=A, size=10) -> str:
-    return registry.submit(client, (UploadPayload("egm.png", b"x" * size),), ()).id
+def submit(registry, client=A, size=10, address="") -> str:
+    return registry.submit(client, (UploadPayload("egm.png", b"x" * size),), (), address).id
 
 
 def finish(registry, job_id) -> str:
@@ -89,6 +89,17 @@ def test_too_many_running_jobs_are_refused(clock):
         submit(registry, "session-cccc")
     finish(registry, first)
     submit(registry, "session-cccc")
+
+
+def test_one_address_cannot_take_every_slot_with_new_sessions(clock):
+    registry = make(clock, max_active_per_address=2)
+    first = submit(registry, A, address="10.0.0.1")
+    submit(registry, B, address="10.0.0.1")
+    with pytest.raises(ServerBusyError, match="your network"):
+        submit(registry, "session-cccc", address="10.0.0.1")
+    submit(registry, "session-dddd", address="10.0.0.2")
+    finish(registry, first)
+    submit(registry, "session-cccc", address="10.0.0.1")
 
 
 def test_running_jobs_may_not_exceed_the_byte_cap(clock):

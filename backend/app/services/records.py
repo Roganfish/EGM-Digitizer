@@ -46,6 +46,7 @@ class JobRecord:
     errors: tuple[str, ...] = ()
     size_bytes: int = 0  # uploaded bytes held for this job
     last_used: float = 0.0  # registry clock; expiry counts from here
+    address: str = ""  # submitter, for the per-address cap; never logged or returned
 
 
 @dataclass(frozen=True, slots=True)

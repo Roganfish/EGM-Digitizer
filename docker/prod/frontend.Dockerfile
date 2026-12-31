@@ -8,7 +8,5 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 COPY --from=web /web/dist /usr/share/nginx/html
-COPY docker/prod/nginx.conf.template /etc/nginx/templates/default.conf.template
-# No password unless the stack asks for one; the filter keeps nginx's own variables intact.
-ENV AUTH_REALM=off NGINX_ENVSUBST_FILTER=^AUTH_
+COPY docker/prod/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

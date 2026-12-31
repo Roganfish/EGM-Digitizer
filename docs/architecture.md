@@ -30,8 +30,8 @@ FastAPI serves `frontend/dist` itself (`STATIC_DIR`).
 
 There is no database. Jobs, uploaded files and results live in the API process's memory and are lost on
 restart, so the API must run as **one process**. The browser sends a random `X-Session-ID`, and a session
-sees only its own jobs. This separates users; it is not authentication (a public deployment adds a
-password in nginx).
+sees only its own jobs. This separates users; it is not authentication. There is no sign-in: the public
+site is open to anyone.
 
 | Limit | Value | Where |
 | --- | --- | --- |
@@ -45,10 +45,11 @@ password in nginx).
 | Processing threads | 2 | `services/registry.py` |
 | Job lifetime after last use | 60 min | `JOB_TTL_MINUTES` |
 | Jobs queued or processing | 8 | `MAX_ACTIVE_JOBS` |
+| ... of which from one client address | 3 | `MAX_ACTIVE_JOBS_PER_ADDRESS` |
 | Jobs held | 100 | `MAX_STORED_JOBS` |
 | Uploaded bytes held | 1024 MB | `MAX_STORED_MB` |
-| Submissions per client address | 10 per minute, bursts of 6 | `docker/prod/nginx.conf.template` |
-| Requests per client address | 20 per second, bursts of 80 | `docker/prod/nginx.conf.template` |
+| Submissions per client address | 10 per minute, bursts of 6 | `docker/prod/nginx.conf` |
+| Requests per client address | 20 per second, bursts of 80 | `docker/prod/nginx.conf` |
 
 Over a server-wide cap, the least recently used finished jobs are deleted first. Queued and running jobs
 are never deleted; when they fill the caps, a new submission gets `429 server_busy`. The byte cap counts
